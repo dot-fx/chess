@@ -13,7 +13,6 @@ EMPTY = 0
 class Board:
 
     def __init__(self):
-        self.board = None
         self.turn = 1
         self.state = True  # True = Playing, False = Game Over
 
@@ -30,13 +29,13 @@ class Board:
 
         self.board = [
             [-ROOK, -KNIGHT, -BISHOP, -QUEEN, -KING, -BISHOP, -KNIGHT, -ROOK],
-            [-PAWN] * 8,
-            [EMPTY] * 8,
-            [EMPTY] * 8,
-            [EMPTY] * 8,
-            [EMPTY] * 8,
-            [PAWN] * 8,
-            [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK]
+            [-PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN],
+            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
+            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
+            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
+            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
+            [PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN],
+            [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK],
         ]
 
     def _record_move(self, start_pos, end_pos, piece, captured):

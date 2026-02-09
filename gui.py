@@ -1,0 +1,382 @@
+import pygame
+import os
+from board import Board
+
+USE_UNICODE_PIECES = False
+
+BOARD_WIDTH = 800
+BOARD_HEIGHT = 800
+PANEL_WIDTH = 300
+
+WIDTH = BOARD_WIDTH + PANEL_WIDTH
+HEIGHT = BOARD_HEIGHT
+DIMENSION = 8
+SQ_SIZE = BOARD_HEIGHT // DIMENSION
+FPS = 60
+
+THEME = {
+    'light': (238, 238, 210),
+    'dark': (118, 150, 86),
+    'highlight': (186, 202, 43),
+    'last_move': (245, 246, 130),
+    'trace': (200, 200, 50),
+    'capture': (255, 80, 80),
+    'dot': (100, 100, 100, 80),
+    'panel_bg': (40, 40, 40),
+    'text': (240, 240, 240),
+    'text_dim': (150, 150, 150),
+    'border': (60, 60, 60)
+}
+
+class ChessGUI:
+    def __init__(self):
+        pygame.init()
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        pygame.display.set_caption("Chess")
+
+        icon_path = os.path.join("assets", "wQ.webp")
+        if os.path.exists(icon_path):
+            icon_surface = pygame.image.load(icon_path)
+            pygame.display.set_icon(icon_surface)
+
+        self.clock = pygame.time.Clock()
+        self.board = Board()
+
+        try:
+            self.font_coords = pygame.font.SysFont("Segoe UI", 14, bold=True)
+            self.font_ui = pygame.font.SysFont("Segoe UI", 22)
+            self.font_turn = pygame.font.SysFont("Segoe UI", 30, bold=True)
+            self.font_history = pygame.font.SysFont("Consolas", 15)
+
+            self.font_pieces = pygame.font.SysFont("Segoe UI Symbol", int(SQ_SIZE * 0.9))
+        except:
+            self.font_coords = pygame.font.SysFont("Arial", 12, bold=True)
+            self.font_ui = pygame.font.SysFont("Arial", 20)
+            self.font_turn = pygame.font.SysFont("Arial", 28, bold=True)
+            self.font_history = pygame.font.SysFont("Monospace", 16)
+            self.font_pieces = pygame.font.SysFont("Arial", int(SQ_SIZE * 0.8))
+
+        self.images = {}
+        if not USE_UNICODE_PIECES:
+            self._load_images()
+
+        self.selected_piece = None
+        self.selected_pos = None
+        self.dragging = False
+        self.valid_moves = []
+        self.last_move = None
+
+        self.move_log = []
+
+    def _load_images(self):
+        pieces = {
+            1: 'wP', 2: 'wR', 3: 'wN', 4: 'wB', 5: 'wQ', 6: 'wK',
+            -1: 'bP', -2: 'bR', -3: 'bN', -4: 'bB', -5: 'bQ', -6: 'bK'
+        }
+        for code, name in pieces.items():
+            path = os.path.join("assets", f"{name}.webp")
+            if os.path.exists(path):
+                image = pygame.image.load(path)
+
+                self.images[code] = pygame.transform.smoothscale(image, (SQ_SIZE, SQ_SIZE))
+            else:
+                self.images[code] = None
+
+    def run(self):
+        running = True
+        while running:
+            self.clock.tick(FPS)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+                if self.board.state:
+                    if event.type == pygame.MOUSEBUTTONDOWN:
+                        self._handle_mouse_down(event.pos)
+                    elif event.type == pygame.MOUSEBUTTONUP:
+                        self._handle_mouse_up(event.pos)
+
+            self._draw_state()
+            pygame.display.flip()
+        pygame.quit()
+
+    def _handle_mouse_down(self, pos):
+        if pos[0] > BOARD_WIDTH: return
+        col, row = pos[0] // SQ_SIZE, pos[1] // SQ_SIZE
+
+        if not (0 <= row < 8 and 0 <= col < 8): return
+
+        piece = self.board.board[row][col]
+        if piece != 0 and (piece > 0) == (self.board.turn > 0):
+            self.selected_piece = piece
+            self.selected_pos = (row, col)
+            self.dragging = True
+            self.valid_moves = self.board.get_valid_moves(piece, (row, col))
+
+    def _handle_mouse_up(self, pos):
+        if self.dragging:
+            col, row = pos[0] // SQ_SIZE, pos[1] // SQ_SIZE
+            move_dest = (row, col)
+
+            if move_dest in self.valid_moves:
+                move_str = self._get_move_notation(self.selected_piece, self.selected_pos, move_dest)
+                success = self.board.move_piece(self.valid_moves, self.selected_piece, self.selected_pos, move_dest)
+
+                if success:
+
+                    self.last_move = (self.selected_pos, move_dest)
+
+                    self.board.turn *= -1
+                    if self.board.is_in_check(self.board.turn):
+                        if not self._has_any_moves(self.board.turn):
+                            move_str += "#"
+                        else:
+                            move_str += "+"
+                    self.move_log.append(move_str)
+                    self._check_game_over()
+
+            self.dragging = False
+            self.selected_piece = None
+            self.selected_pos = None
+            self.valid_moves = []
+
+    def _has_any_moves(self, turn):
+        for r in range(8):
+            for c in range(8):
+                p = self.board.board[r][c]
+                if p != 0 and (p > 0) == (turn > 0):
+                    if self.board.get_valid_moves(p, (r, c)):
+                        return True
+        return False
+
+    def _check_game_over(self):
+        if not self._has_any_moves(self.board.turn):
+            self.board.state = False
+
+    def _get_move_notation(self, piece, start, end):
+
+        sr, sc = start
+        er, ec = end
+        piece_type = abs(piece)
+        target = self.board.board[er][ec]
+        files, ranks = "abcdefgh", "87654321"
+        start_sq = files[sc] + ranks[sr]
+        end_sq = files[ec] + ranks[er]
+
+        if piece_type == 6:
+            if ec - sc == 2: return "O-O"
+            if sc - ec == 2: return "O-O-O"
+
+        piece_map = {1: '', 2: 'R', 3: 'N', 4: 'B', 5: 'Q', 6: 'K'}
+        letter = piece_map.get(piece_type, '')
+
+        if target != 0 or (piece_type == 1 and sc != ec):
+
+            if piece_type == 1: return f"{files[sc]}x{end_sq}"
+            return f"{letter}x{end_sq}"
+
+        return f"{letter}{end_sq}"
+
+    def _draw_state(self):
+        self._draw_board()
+        self._draw_highlights()
+        self._draw_pieces()
+        self._draw_panel()
+        if not self.board.state:
+            self._draw_end_game_text()
+
+    def _draw_board(self):
+        for r in range(DIMENSION):
+            for c in range(DIMENSION):
+                color = THEME['light'] if (r + c) % 2 == 0 else THEME['dark']
+                pygame.draw.rect(self.screen, color, (c * SQ_SIZE, r * SQ_SIZE, SQ_SIZE, SQ_SIZE))
+
+        if self.last_move:
+            start, end = self.last_move
+            for pos in [start, end]:
+                s = pygame.Surface((SQ_SIZE, SQ_SIZE))
+                s.set_alpha(100)
+
+                s.fill(THEME['last_move'])
+                self.screen.blit(s, (pos[1] * SQ_SIZE, pos[0] * SQ_SIZE))
+
+        self._draw_coords()
+
+    def _draw_coords(self):
+        files = "abcdefgh"
+        ranks = "87654321"
+        for r in range(8):
+            for c in range(8):
+
+                if c == 0:
+                    color = THEME['light'] if r % 2 != 0 else THEME['dark']
+
+                    label = self.font_coords.render(ranks[r], True, color)
+                    self.screen.blit(label, (3, r * SQ_SIZE + 2))
+
+                if r == 7:
+                    color = THEME['light'] if c % 2 == 0 else THEME['dark']
+                    label = self.font_coords.render(files[c], True, color)
+                    self.screen.blit(label, (c * SQ_SIZE + SQ_SIZE - 12, (r + 1) * SQ_SIZE - 16))
+
+    def _draw_highlights(self):
+
+        if self.selected_pos:
+            r, c = self.selected_pos
+            s = pygame.Surface((SQ_SIZE, SQ_SIZE))
+            s.set_alpha(150)
+            s.fill(THEME['highlight'])
+            self.screen.blit(s, (c * SQ_SIZE, r * SQ_SIZE))
+
+        for r, c in self.valid_moves:
+            target = self.board.board[r][c]
+            if target != 0:
+
+                rect_size = SQ_SIZE
+                offset = 0
+                s = pygame.Surface((SQ_SIZE, SQ_SIZE), pygame.SRCALPHA)
+                pygame.draw.circle(s, (0, 0, 0, 50), (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 2.2)
+
+                pygame.draw.circle(s, THEME['capture'], (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 2.2, 5)
+                self.screen.blit(s, (c * SQ_SIZE, r * SQ_SIZE))
+            else:
+
+                center = (c * SQ_SIZE + SQ_SIZE // 2, r * SQ_SIZE + SQ_SIZE // 2)
+                pygame.draw.circle(self.screen, THEME['dot'], center, SQ_SIZE // 6)
+
+    def _draw_pieces(self):
+
+        for r in range(DIMENSION):
+            for c in range(DIMENSION):
+                piece = self.board.board[r][c]
+                if piece != 0:
+                    if self.dragging and (r, c) == self.selected_pos: continue
+                    self._draw_single_piece(piece, c * SQ_SIZE, r * SQ_SIZE)
+
+        if self.dragging and self.selected_piece:
+            mx, my = pygame.mouse.get_pos()
+
+            shadow_offset = 5
+            self._draw_single_piece(self.selected_piece, mx - SQ_SIZE // 2 + shadow_offset,
+                                    my - SQ_SIZE // 2 + shadow_offset, shadow=True)
+
+            self._draw_single_piece(self.selected_piece, mx - SQ_SIZE // 2, my - SQ_SIZE // 2)
+
+    def _draw_single_piece(self, piece, x, y, shadow=False):
+        if USE_UNICODE_PIECES:
+
+            symbols = {
+                6: "♚", 5: "♛", 2: "♜", 4: "♝", 3: "♞", 1: "♟",
+                -6: "♚", -5: "♛", -2: "♜", -4: "♝", -3: "♞", -1: "♟"
+            }
+            symbol = symbols.get(piece, "?")
+
+            if shadow:
+                color = (0, 0, 0, 100)
+
+            else:
+
+                color = (255, 255, 255) if piece > 0 else (20, 20, 20)
+
+            text = self.font_pieces.render(symbol, True, color)
+
+            if not shadow and piece > 0:
+                outline = self.font_pieces.render(symbol, True, (0, 0, 0))
+
+                rect = text.get_rect(center=(x + SQ_SIZE // 2, y + SQ_SIZE // 2))
+                for ox, oy in [(-1, -1), (1, -1), (1, 1), (-1, 1)]:
+                    self.screen.blit(outline, (rect.x + ox, rect.y + oy))
+                self.screen.blit(text, rect)
+            else:
+                rect = text.get_rect(center=(x + SQ_SIZE // 2, y + SQ_SIZE // 2))
+                self.screen.blit(text, rect)
+
+        else:
+
+            img = self.images.get(piece)
+            if img:
+                if shadow:
+
+                    s = pygame.Surface((SQ_SIZE, SQ_SIZE), pygame.SRCALPHA)
+                    pygame.draw.circle(s, (0, 0, 0, 80), (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 3)
+                    self.screen.blit(s, (x, y))
+                else:
+                    self.screen.blit(img, (x, y))
+
+    def _draw_panel(self):
+        panel_rect = pygame.Rect(BOARD_WIDTH, 0, PANEL_WIDTH, HEIGHT)
+        pygame.draw.rect(self.screen, THEME['panel_bg'], panel_rect)
+
+        pygame.draw.line(self.screen, THEME['border'], (BOARD_WIDTH, 0), (BOARD_WIDTH, HEIGHT), 3)
+
+        status_txt = "Juegan BLANCAS" if self.board.turn == 1 else "Juegan NEGRAS"
+        color = THEME['text'] if self.board.turn == 1 else THEME['text_dim']
+        text_surf = self.font_turn.render(status_txt, True, color)
+
+        text_rect = text_surf.get_rect(center=(BOARD_WIDTH + PANEL_WIDTH // 2, 40))
+        self.screen.blit(text_surf, text_rect)
+
+        pygame.draw.line(self.screen, THEME['border'], (BOARD_WIDTH + 20, 80), (WIDTH - 20, 80), 1)
+
+        header = self.font_ui.render("Historial de Partida", True, THEME['text'])
+        self.screen.blit(header, (BOARD_WIDTH + 20, 100))
+
+        start_y = 140
+        line_height = 28
+
+        log_bg = pygame.Rect(BOARD_WIDTH + 20, start_y - 5, PANEL_WIDTH - 40, HEIGHT - start_y - 20)
+        pygame.draw.rect(self.screen, (25, 25, 25), log_bg)
+        pygame.draw.rect(self.screen, THEME['border'], log_bg, 1)
+
+        moves_paired = []
+        for i in range(0, len(self.move_log), 2):
+            w = self.move_log[i]
+            b = self.move_log[i + 1] if i + 1 < len(self.move_log) else ""
+            moves_paired.append((i // 2 + 1, w, b))
+
+        max_lines = 22
+        if len(moves_paired) > max_lines:
+            display_moves = moves_paired[-max_lines:]
+        else:
+            display_moves = moves_paired
+
+        for i, (num, w, b) in enumerate(display_moves):
+            y_pos = start_y + i * line_height
+
+            if i % 2 == 0:
+                pygame.draw.rect(self.screen, (35, 35, 35), (BOARD_WIDTH + 21, y_pos, PANEL_WIDTH - 42, line_height))
+
+            num_surf = self.font_history.render(f"{num}.", True, THEME['text_dim'])
+            self.screen.blit(num_surf, (BOARD_WIDTH + 30, y_pos + 5))
+
+            w_surf = self.font_history.render(w, True, THEME['text'])
+            self.screen.blit(w_surf, (BOARD_WIDTH + 80, y_pos + 5))
+
+            b_surf = self.font_history.render(b, True, THEME['text'])
+            self.screen.blit(b_surf, (BOARD_WIDTH + 180, y_pos + 5))
+
+    def _draw_end_game_text(self):
+        s = pygame.Surface((BOARD_WIDTH, HEIGHT))
+        s.set_alpha(220)
+        s.fill((0, 0, 0))
+        self.screen.blit(s, (0, 0))
+
+        winner = "NEGRAS" if self.board.turn > 0 else "BLANCAS"
+        txt_str = f"¡VICTORIA PARA {winner}!" if self.board.is_in_check(self.board.turn) else "TABLAS"
+
+        text_shadow = self.font_turn.render(txt_str, True, (0, 0, 0))
+        text_main = self.font_turn.render(txt_str, True, THEME['last_move'])
+
+        center = (BOARD_WIDTH // 2, HEIGHT // 2)
+        r_s = text_shadow.get_rect(center=(center[0] + 2, center[1] + 2))
+        r_m = text_main.get_rect(center=center)
+
+        self.screen.blit(text_shadow, r_s)
+        self.screen.blit(text_main, r_m)
+
+        sub = self.font_ui.render("Cierra la ventana para salir", True, (200, 200, 200))
+        r_sub = sub.get_rect(center=(center[0], center[1] + 50))
+        self.screen.blit(sub, r_sub)
+
+if __name__ == "__main__":
+    game = ChessGUI()
+    game.run()
