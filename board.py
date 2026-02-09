@@ -38,6 +38,15 @@ class Board:
             [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK],
         ]
 
+    def get_pieces(self, color_sign):
+        pieces = []
+        for r in range(8):
+            for c in range(8):
+                piece = self.board[r][c]
+                if piece * color_sign > 0:
+                    pieces.append((piece, (r, c)))
+        return pieces
+
     def _record_move(self, start_pos, end_pos, piece, captured):
         move_record = {
             'start': start_pos,

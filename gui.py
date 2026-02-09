@@ -1,6 +1,8 @@
 import pygame
 import os
+
 from board import Board
+from ai import ChessAI
 
 USE_UNICODE_PIECES = False
 
@@ -25,14 +27,16 @@ THEME = {
     'panel_bg': (40, 40, 40),
     'text': (240, 240, 240),
     'text_dim': (150, 150, 150),
-    'border': (60, 60, 60)
+    'border': (60, 60, 60),
+    'button_hover': (100, 100, 100)
+
 }
 
 class ChessGUI:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
-        pygame.display.set_caption("Chess")
+        pygame.display.set_caption("Chess - Selección de Modo")
 
         icon_path = os.path.join("assets", "wQ.webp")
         if os.path.exists(icon_path):
@@ -42,19 +46,29 @@ class ChessGUI:
         self.clock = pygame.time.Clock()
         self.board = Board()
 
+        self.game_mode = None
+
+        self.ai_algorithm = None
+
+        self.ai_options = ["IA Aleatoria"]
+
         try:
             self.font_coords = pygame.font.SysFont("Segoe UI", 14, bold=True)
             self.font_ui = pygame.font.SysFont("Segoe UI", 22)
             self.font_turn = pygame.font.SysFont("Segoe UI", 30, bold=True)
             self.font_history = pygame.font.SysFont("Consolas", 15)
-
             self.font_pieces = pygame.font.SysFont("Segoe UI Symbol", int(SQ_SIZE * 0.9))
+
+            self.font_menu_title = pygame.font.SysFont("Segoe UI", 50, bold=True)
+            self.font_menu_btn = pygame.font.SysFont("Segoe UI", 28)
         except:
             self.font_coords = pygame.font.SysFont("Arial", 12, bold=True)
             self.font_ui = pygame.font.SysFont("Arial", 20)
             self.font_turn = pygame.font.SysFont("Arial", 28, bold=True)
             self.font_history = pygame.font.SysFont("Monospace", 16)
             self.font_pieces = pygame.font.SysFont("Arial", int(SQ_SIZE * 0.8))
+            self.font_menu_title = pygame.font.SysFont("Arial", 50, bold=True)
+            self.font_menu_btn = pygame.font.SysFont("Arial", 28)
 
         self.images = {}
         if not USE_UNICODE_PIECES:
@@ -65,7 +79,6 @@ class ChessGUI:
         self.dragging = False
         self.valid_moves = []
         self.last_move = None
-
         self.move_log = []
 
     def _load_images(self):
@@ -77,19 +90,133 @@ class ChessGUI:
             path = os.path.join("assets", f"{name}.webp")
             if os.path.exists(path):
                 image = pygame.image.load(path)
-
                 self.images[code] = pygame.transform.smoothscale(image, (SQ_SIZE, SQ_SIZE))
             else:
                 self.images[code] = None
 
+    def _show_menu(self):
+        """Muestra el menú de inicio y devuelve True si se inicia el juego."""
+        menu_running = True
+        state = "main"
+
+        while menu_running:
+            self.clock.tick(FPS)
+            self.screen.fill(THEME['panel_bg'])
+
+            self._draw_menu_background()
+
+            mx, my = pygame.mouse.get_pos()
+            click = False
+
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    return False
+                if event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1:
+                        click = True
+
+            if state == "main":
+                self._draw_text_centered("AJEDREZ", -150, self.font_menu_title, THEME['highlight'])
+                self._draw_text_centered("Selecciona modo de juego", -80, self.font_ui, THEME['text_dim'])
+
+                if self._draw_button("Jugador vs Jugador", 0, mx, my, click):
+                    self.game_mode = 'pvp'
+                    self.ai_algorithm = None
+                    return True
+
+                if self._draw_button("Jugador vs IA", 80, mx, my, click):
+                    state = "ai_select"
+
+            elif state == "ai_select":
+                self._draw_text_centered("SELECCIONA IA", -200, self.font_menu_title, THEME['highlight'])
+
+                start_y = -100
+                gap = 70
+
+                for i, ai_name in enumerate(self.ai_options):
+                    if self._draw_button(ai_name, start_y + (i * gap), mx, my, click):
+                        self.game_mode = 'ai'
+                        self.ai_algorithm = ai_name
+                        return True
+
+                back_y = start_y + (len(self.ai_options) * gap) + 40
+                if self._draw_button("Volver", back_y, mx, my, click, color=THEME['capture']):
+                    state = "main"
+
+            pygame.display.flip()
+        return False
+
+    def _draw_button(self, text, y_offset, mx, my, click, color=THEME['border']):
+        """Dibuja un botón interactivo y devuelve True si se hace click."""
+        btn_w, btn_h = 350, 55
+        center_x, center_y = WIDTH // 2, HEIGHT // 2 + y_offset
+        rect = pygame.Rect(center_x - btn_w // 2, center_y - btn_h // 2, btn_w, btn_h)
+
+        hover = rect.collidepoint((mx, my))
+
+        bg_color = THEME['button_hover'] if hover else color
+        text_color = THEME['text']
+
+        pygame.draw.rect(self.screen, (20, 20, 20), (rect.x + 4, rect.y + 4, btn_w, btn_h), border_radius=8)
+
+        pygame.draw.rect(self.screen, bg_color, rect, border_radius=8)
+
+        pygame.draw.rect(self.screen, (200, 200, 200) if hover else (100, 100, 100), rect, 2, border_radius=8)
+
+        text_surf = self.font_menu_btn.render(text, True, text_color)
+        text_rect = text_surf.get_rect(center=rect.center)
+        self.screen.blit(text_surf, text_rect)
+
+        return click and hover
+
+    def _draw_text_centered(self, text, y_offset, font, color):
+        s = font.render(text, True, color)
+        r = s.get_rect(center=(WIDTH // 2, HEIGHT // 2 + y_offset))
+        self.screen.blit(s, r)
+
+    def _draw_menu_background(self):
+
+        for r in range(0, HEIGHT, SQ_SIZE * 2):
+            for c in range(0, WIDTH, SQ_SIZE * 2):
+                pygame.draw.rect(self.screen, (50, 50, 50), (c, r, SQ_SIZE, SQ_SIZE))
+
     def run(self):
+
+        if not self._show_menu():
+            pygame.quit()
+            return
+
+        mode_str = f"Vs {self.ai_algorithm}" if self.game_mode == 'ai' else "PvP"
+        pygame.display.set_caption(f"Chess - {mode_str}")
+
         running = True
         while running:
             self.clock.tick(FPS)
+
+            if self.game_mode == 'ai' and self.board.turn == -1 and self.board.state:
+                ai = ChessAI()
+                move = ai.get_move(self.board, self.ai_algorithm)
+
+                if move:
+                    piece, start, end = move
+                    valid_moves = self.board.get_valid_moves(piece, start)
+                    self.board.move_piece(valid_moves, piece, start, end)
+
+                    self.last_move = (start, end)
+                    self.board.turn *= -1
+                    self._check_game_over()
+
+                continue
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+
                 if self.board.state:
+
+                    if self.game_mode == 'ai' and self.board.turn == -1:
+                        continue
+
                     if event.type == pygame.MOUSEBUTTONDOWN:
                         self._handle_mouse_down(event.pos)
                     elif event.type == pygame.MOUSEBUTTONUP:
@@ -106,6 +233,7 @@ class ChessGUI:
         if not (0 <= row < 8 and 0 <= col < 8): return
 
         piece = self.board.board[row][col]
+
         if piece != 0 and (piece > 0) == (self.board.turn > 0):
             self.selected_piece = piece
             self.selected_pos = (row, col)
@@ -122,15 +250,15 @@ class ChessGUI:
                 success = self.board.move_piece(self.valid_moves, self.selected_piece, self.selected_pos, move_dest)
 
                 if success:
-
                     self.last_move = (self.selected_pos, move_dest)
-
                     self.board.turn *= -1
+
                     if self.board.is_in_check(self.board.turn):
                         if not self._has_any_moves(self.board.turn):
                             move_str += "#"
                         else:
                             move_str += "+"
+
                     self.move_log.append(move_str)
                     self._check_game_over()
 
@@ -153,7 +281,6 @@ class ChessGUI:
             self.board.state = False
 
     def _get_move_notation(self, piece, start, end):
-
         sr, sc = start
         er, ec = end
         piece_type = abs(piece)
@@ -170,7 +297,6 @@ class ChessGUI:
         letter = piece_map.get(piece_type, '')
 
         if target != 0 or (piece_type == 1 and sc != ec):
-
             if piece_type == 1: return f"{files[sc]}x{end_sq}"
             return f"{letter}x{end_sq}"
 
@@ -195,7 +321,6 @@ class ChessGUI:
             for pos in [start, end]:
                 s = pygame.Surface((SQ_SIZE, SQ_SIZE))
                 s.set_alpha(100)
-
                 s.fill(THEME['last_move'])
                 self.screen.blit(s, (pos[1] * SQ_SIZE, pos[0] * SQ_SIZE))
 
@@ -206,20 +331,16 @@ class ChessGUI:
         ranks = "87654321"
         for r in range(8):
             for c in range(8):
-
                 if c == 0:
                     color = THEME['light'] if r % 2 != 0 else THEME['dark']
-
                     label = self.font_coords.render(ranks[r], True, color)
                     self.screen.blit(label, (3, r * SQ_SIZE + 2))
-
                 if r == 7:
                     color = THEME['light'] if c % 2 == 0 else THEME['dark']
                     label = self.font_coords.render(files[c], True, color)
                     self.screen.blit(label, (c * SQ_SIZE + SQ_SIZE - 12, (r + 1) * SQ_SIZE - 16))
 
     def _draw_highlights(self):
-
         if self.selected_pos:
             r, c = self.selected_pos
             s = pygame.Surface((SQ_SIZE, SQ_SIZE))
@@ -230,21 +351,15 @@ class ChessGUI:
         for r, c in self.valid_moves:
             target = self.board.board[r][c]
             if target != 0:
-
-                rect_size = SQ_SIZE
-                offset = 0
                 s = pygame.Surface((SQ_SIZE, SQ_SIZE), pygame.SRCALPHA)
                 pygame.draw.circle(s, (0, 0, 0, 50), (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 2.2)
-
                 pygame.draw.circle(s, THEME['capture'], (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 2.2, 5)
                 self.screen.blit(s, (c * SQ_SIZE, r * SQ_SIZE))
             else:
-
                 center = (c * SQ_SIZE + SQ_SIZE // 2, r * SQ_SIZE + SQ_SIZE // 2)
                 pygame.draw.circle(self.screen, THEME['dot'], center, SQ_SIZE // 6)
 
     def _draw_pieces(self):
-
         for r in range(DIMENSION):
             for c in range(DIMENSION):
                 piece = self.board.board[r][c]
@@ -254,34 +369,25 @@ class ChessGUI:
 
         if self.dragging and self.selected_piece:
             mx, my = pygame.mouse.get_pos()
-
             shadow_offset = 5
             self._draw_single_piece(self.selected_piece, mx - SQ_SIZE // 2 + shadow_offset,
                                     my - SQ_SIZE // 2 + shadow_offset, shadow=True)
-
             self._draw_single_piece(self.selected_piece, mx - SQ_SIZE // 2, my - SQ_SIZE // 2)
 
     def _draw_single_piece(self, piece, x, y, shadow=False):
         if USE_UNICODE_PIECES:
-
             symbols = {
                 6: "♚", 5: "♛", 2: "♜", 4: "♝", 3: "♞", 1: "♟",
                 -6: "♚", -5: "♛", -2: "♜", -4: "♝", -3: "♞", -1: "♟"
             }
             symbol = symbols.get(piece, "?")
-
             if shadow:
                 color = (0, 0, 0, 100)
-
             else:
-
                 color = (255, 255, 255) if piece > 0 else (20, 20, 20)
-
             text = self.font_pieces.render(symbol, True, color)
-
             if not shadow and piece > 0:
                 outline = self.font_pieces.render(symbol, True, (0, 0, 0))
-
                 rect = text.get_rect(center=(x + SQ_SIZE // 2, y + SQ_SIZE // 2))
                 for ox, oy in [(-1, -1), (1, -1), (1, 1), (-1, 1)]:
                     self.screen.blit(outline, (rect.x + ox, rect.y + oy))
@@ -289,13 +395,10 @@ class ChessGUI:
             else:
                 rect = text.get_rect(center=(x + SQ_SIZE // 2, y + SQ_SIZE // 2))
                 self.screen.blit(text, rect)
-
         else:
-
             img = self.images.get(piece)
             if img:
                 if shadow:
-
                     s = pygame.Surface((SQ_SIZE, SQ_SIZE), pygame.SRCALPHA)
                     pygame.draw.circle(s, (0, 0, 0, 80), (SQ_SIZE // 2, SQ_SIZE // 2), SQ_SIZE // 3)
                     self.screen.blit(s, (x, y))
@@ -305,7 +408,6 @@ class ChessGUI:
     def _draw_panel(self):
         panel_rect = pygame.Rect(BOARD_WIDTH, 0, PANEL_WIDTH, HEIGHT)
         pygame.draw.rect(self.screen, THEME['panel_bg'], panel_rect)
-
         pygame.draw.line(self.screen, THEME['border'], (BOARD_WIDTH, 0), (BOARD_WIDTH, HEIGHT), 3)
 
         status_txt = "Juegan BLANCAS" if self.board.turn == 1 else "Juegan NEGRAS"
@@ -315,14 +417,18 @@ class ChessGUI:
         text_rect = text_surf.get_rect(center=(BOARD_WIDTH + PANEL_WIDTH // 2, 40))
         self.screen.blit(text_surf, text_rect)
 
-        pygame.draw.line(self.screen, THEME['border'], (BOARD_WIDTH + 20, 80), (WIDTH - 20, 80), 1)
+        if self.game_mode == 'ai':
+            vs_txt = self.font_ui.render(f"vs {self.ai_algorithm}", True, THEME['highlight'])
+            vs_rect = vs_txt.get_rect(center=(BOARD_WIDTH + PANEL_WIDTH // 2, 70))
+            self.screen.blit(vs_txt, vs_rect)
+
+        pygame.draw.line(self.screen, THEME['border'], (BOARD_WIDTH + 20, 90), (WIDTH - 20, 90), 1)
 
         header = self.font_ui.render("Historial de Partida", True, THEME['text'])
-        self.screen.blit(header, (BOARD_WIDTH + 20, 100))
+        self.screen.blit(header, (BOARD_WIDTH + 20, 110))
 
-        start_y = 140
+        start_y = 150
         line_height = 28
-
         log_bg = pygame.Rect(BOARD_WIDTH + 20, start_y - 5, PANEL_WIDTH - 40, HEIGHT - start_y - 20)
         pygame.draw.rect(self.screen, (25, 25, 25), log_bg)
         pygame.draw.rect(self.screen, THEME['border'], log_bg, 1)
@@ -341,16 +447,13 @@ class ChessGUI:
 
         for i, (num, w, b) in enumerate(display_moves):
             y_pos = start_y + i * line_height
-
             if i % 2 == 0:
                 pygame.draw.rect(self.screen, (35, 35, 35), (BOARD_WIDTH + 21, y_pos, PANEL_WIDTH - 42, line_height))
 
             num_surf = self.font_history.render(f"{num}.", True, THEME['text_dim'])
             self.screen.blit(num_surf, (BOARD_WIDTH + 30, y_pos + 5))
-
             w_surf = self.font_history.render(w, True, THEME['text'])
             self.screen.blit(w_surf, (BOARD_WIDTH + 80, y_pos + 5))
-
             b_surf = self.font_history.render(b, True, THEME['text'])
             self.screen.blit(b_surf, (BOARD_WIDTH + 180, y_pos + 5))
 
