@@ -11,6 +11,17 @@ class Board:
     turn = 1
     state = False # in-game
 
+    # game state
+    en_passant_target = None
+
+    b_king_moved = False
+    lb_rook_moved = False
+    rb_rook_moved = False
+
+    w_king_moved = False
+    lw_rook_moved = False
+    rw_rook_moved = False
+
     def __init__(self):
         self.board = [
             [-ROOK, -KNIGHT, -BISHOP, -QUEEN, -KING, -BISHOP, -KNIGHT, -ROOK],
@@ -60,23 +71,80 @@ class Board:
             if target == EMPTY or target * piece < 0:
                 possible_moves.append((r, c))
 
+    def _apply_move(self, piece, sr, sc, er, ec):
+        self.board[sr][sc] = EMPTY
+        self.board[er][ec] = piece
+
+    def _handle_castling(self, piece, sr, sc, er, ec):
+        if abs(piece) != KING or abs(ec - sc) != 2:
+            return
+
+        row = er
+        if ec > sc:
+            self.board[row][5] = self.board[row][7]
+            self.board[row][7] = EMPTY
+        else:
+            self.board[row][3] = self.board[row][0]
+            self.board[row][0] = EMPTY
+
+    def _handle_en_passant(self, piece, sr, sc, er, ec):
+        old_ep = self.en_passant_target
+        self.en_passant_target = None
+
+        if abs(piece) == PAWN and old_ep == (er, ec):
+            direction = 1 if piece > 0 else -1
+            self.board[er - direction][ec] = EMPTY
+
+        if abs(piece) == PAWN and abs(er - sr) == 2:
+            self.en_passant_target = ((sr + er) // 2, sc)
+
+    def _handle_promotion(self, piece, er, ec):
+        if abs(piece) == PAWN and (er == 0 or er == 7):
+            self.board[er][ec] = (1 if piece > 0 else -1) * QUEEN
+
+    def _update_castling_flags(self, piece, sr, sc, captured, er, ec):
+        if piece == KING:
+            self.w_king_moved = True
+        elif piece == -KING:
+            self.b_king_moved = True
+
+        if piece == ROOK:
+            if (sr, sc) == (0, 0):
+                self.lw_rook_moved = True
+            elif (sr, sc) == (0, 7):
+                self.rw_rook_moved = True
+        elif piece == -ROOK:
+            if (sr, sc) == (7, 0):
+                self.lb_rook_moved = True
+            elif (sr, sc) == (7, 7):
+                self.rb_rook_moved = True
+
+        if captured == ROOK:
+            if (er, ec) == (0, 0):
+                self.lw_rook_moved = True
+            elif (er, ec) == (0, 7):
+                self.rw_rook_moved = True
+
+        elif captured == -ROOK:
+            if (er, ec) == (7, 0):
+                self.lb_rook_moved = True
+            elif (er, ec) == (7, 7):
+                self.rb_rook_moved = True
+
     def move_piece(self, possible_moves: list, piece: int, start_pos: list, end_pos: list) -> bool:
         if end_pos not in possible_moves:
-            print("Illegal move!")
             return False
-
-        if self.board[end_pos[0]][end_pos[1]] * piece < 0:
-            print(f'{piece} takes {self.board[end_pos[0]][end_pos[1]]}')
 
         sr, sc = start_pos
         er, ec = end_pos
 
-        self.board[sr][sc] = EMPTY
-        self.board[er][ec] = piece
+        captured = self.board[er][ec]
 
-        # promotion (auto-queen for now)
-        if abs(piece) == PAWN and (er == 0 or er == 7):
-            self.board[er][ec] = (1 if piece > 0 else -1) * QUEEN
+        self._update_castling_flags(piece, sr, sc, captured, er, ec)
+        self._apply_move(piece, sr, sc, er, ec)
+        self._handle_castling(piece, sr, sc, er, ec)
+        self._handle_en_passant(piece, sr, sc, er, ec)
+        self._handle_promotion(piece, er, ec)
 
         return True
 
@@ -86,7 +154,6 @@ class Board:
 
         match abs(piece):
             case 1:  # PAWN
-                # TODO: en passant
                 direction = 1 if piece > 0 else -1
                 start_row = 1 if piece > 0 else 6
 
@@ -110,9 +177,11 @@ class Board:
                         target = self.board[new_row][new_col]
                         if target != EMPTY and target * piece < 0:
                             possible_moves.append((new_row, new_col))
+                        # en passant capture
+                        elif self.en_passant_target == (new_row, new_col):
+                            possible_moves.append((new_row, new_col))
 
             case 2:  # ROOK
-                # TODO: castling
 
                 directions = (
                     (1, 0),  # down
@@ -161,7 +230,6 @@ class Board:
 
                 self.get_sliding_moves(directions, piece, row, col, possible_moves)
             case 6:  # KING
-                # TODO: castling
                 # TODO: ilegal moves, check preventing
 
                 directions = (
@@ -176,6 +244,26 @@ class Board:
                 )
 
                 self.get_jump_moves(directions, piece, row, col, possible_moves)
+
+                is_white = piece > 0
+
+                if is_white and not self.w_king_moved:
+                    # kingside
+                    if not self.rw_rook_moved and self.board[row][5] == EMPTY and self.board[row][6] == EMPTY:
+                        possible_moves.append((row, 6))
+
+                    # queenside
+                    if not self.lw_rook_moved and self.board[row][1] == EMPTY and self.board[row][2] == EMPTY and \
+                            self.board[row][3] == EMPTY:
+                        possible_moves.append((row, 2))
+
+                elif not is_white and not self.b_king_moved:
+                    if not self.rb_rook_moved and self.board[row][5] == EMPTY and self.board[row][6] == EMPTY:
+                        possible_moves.append((row, 6))
+
+                    if not self.lb_rook_moved and self.board[row][1] == EMPTY and self.board[row][2] == EMPTY and \
+                            self.board[row][3] == EMPTY:
+                        possible_moves.append((row, 2))
 
             case _:
                 print('Unknown piece')
