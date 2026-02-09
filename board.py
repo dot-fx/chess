@@ -27,6 +27,8 @@ class Board:
     rw_rook_moved = False
 
     def __init__(self):
+        self.history = []
+
         self.board = [
             [-ROOK, -KNIGHT, -BISHOP, -QUEEN, -KING, -BISHOP, -KNIGHT, -ROOK],
             [-PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN],
@@ -37,6 +39,67 @@ class Board:
             [PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN],
             [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK],
         ]
+
+    def _record_move(self, start_pos, end_pos, piece, captured):
+        move_record = {
+            'start': start_pos,
+            'end': end_pos,
+            'piece_moved': piece,
+            'captured': captured,
+            'prev_en_passant': self.en_passant_target,
+            'prev_castling': {
+                'w_king': self.w_king_moved,
+                'b_king': self.b_king_moved,
+                'lw_rook': self.lw_rook_moved,
+                'rw_rook': self.rw_rook_moved,
+                'lb_rook': self.lb_rook_moved,
+                'rb_rook': self.rb_rook_moved,
+            }
+        }
+        self.history.append(move_record)
+
+    def undo_move(self):
+        if not self.history:
+            return
+
+        record = self.history.pop()
+
+        sr, sc = record['start']
+        er, ec = record['end']
+        piece = record['piece_moved']
+        captured = record['captured']
+
+        self.board[sr][sc] = piece
+        self.board[er][ec] = captured
+
+        self.en_passant_target = record['prev_en_passant']
+
+        flags = record['prev_castling']
+        self.w_king_moved = flags['w_king']
+        self.b_king_moved = flags['b_king']
+        self.lw_rook_moved = flags['lw_rook']
+        self.rw_rook_moved = flags['rw_rook']
+        self.lb_rook_moved = flags['lb_rook']
+        self.rb_rook_moved = flags['rb_rook']
+
+        # Castling
+        if abs(piece) == 6 and abs(ec - sc) == 2:
+            row = sr
+            if ec > sc:  # Kingside
+                self.board[row][7] = self.board[row][5]
+                self.board[row][5] = 0
+            else:  # Queenside
+                self.board[row][0] = self.board[row][3]
+                self.board[row][3] = 0
+
+        # en passant capture
+        if abs(piece) == 1 and captured == 0 and sc != ec:
+            direction = -1 if piece > 0 else 1
+            captured_pawn = -1 if piece > 0 else 1  # Enemy pawn
+            self.board[er - direction][ec] = captured_pawn
+            self.board[er][ec] = 0
+
+        self.turn *= -1
 
     def get_sliding_moves(self, directions, piece, row, col, possible_moves):
         for dr, dc in directions:
@@ -135,6 +198,8 @@ class Board:
         sr, sc = start_pos
         er, ec = end_pos
         captured = self.board[er][ec]
+
+        self._record_move(start_pos, end_pos, piece, captured)
 
         self._update_castling_flags(piece, sr, sc, captured, er, ec)
         self._apply_move(piece, sr, sc, er, ec)
