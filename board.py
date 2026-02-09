@@ -11,33 +11,32 @@ EMPTY = 0
 # TODO: Insufficient material
 # TODO: Other rules where game en in draw or lose
 class Board:
-    board = None
-    turn = 1
-    state = True  # True = Playing, False = Game Over
-
-    # game state
-    en_passant_target = None
-
-    b_king_moved = False
-    lb_rook_moved = False
-    rb_rook_moved = False
-
-    w_king_moved = False
-    lw_rook_moved = False
-    rw_rook_moved = False
 
     def __init__(self):
+        self.board = None
+        self.turn = 1
+        self.state = True  # True = Playing, False = Game Over
+
+        # game state
+        self.en_passant_target = None
+        self.b_king_moved = False
+        self.lb_rook_moved = False
+        self.rb_rook_moved = False
+        self.w_king_moved = False
+        self.lw_rook_moved = False
+        self.rw_rook_moved = False
+
         self.history = []
 
         self.board = [
             [-ROOK, -KNIGHT, -BISHOP, -QUEEN, -KING, -BISHOP, -KNIGHT, -ROOK],
-            [-PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN],
-            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
-            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
-            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
-            [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY],
-            [PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN],
-            [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK],
+            [-PAWN] * 8,
+            [EMPTY] * 8,
+            [EMPTY] * 8,
+            [EMPTY] * 8,
+            [EMPTY] * 8,
+            [PAWN] * 8,
+            [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK]
         ]
 
     def _record_move(self, start_pos, end_pos, piece, captured):
