@@ -148,6 +148,22 @@ class Board:
 
         return True
 
+    def is_square_attacked(self, row, col, by_white: bool) -> bool:
+        for r in range(8):
+            for c in range(8):
+                piece = self.board[r][c]
+                if piece == EMPTY:
+                    continue
+
+                if (piece > 0) != by_white:
+                    continue
+
+                moves = self.possible_moves(piece, (r, c))
+                if (row, col) in moves:
+                    return True
+
+        return False
+
     def possible_moves(self, piece: int, position: list) -> list:
         possible_moves: list[tuple[int, int]] = []
         row, col = position
@@ -230,40 +246,77 @@ class Board:
 
                 self.get_sliding_moves(directions, piece, row, col, possible_moves)
             case 6:  # KING
-                # TODO: ilegal moves, check preventing
-
                 directions = (
-                    (0, 1),
-                    (0, -1),
-                    (1, 0),
-                    (-1, 0),
-                    (-1, -1),
-                    (1, 1),
-                    (1, -1),
-                    (-1, 1),
+                    (0, 1), (0, -1),
+                    (1, 0), (-1, 0),
+                    (1, 1), (1, -1),
+                    (-1, 1), (-1, -1),
                 )
 
+                # normal 1-square king moves
                 self.get_jump_moves(directions, piece, row, col, possible_moves)
 
                 is_white = piece > 0
+                enemy_is_white = not is_white
 
+                # CASTLING
                 if is_white and not self.w_king_moved:
-                    # kingside
-                    if not self.rw_rook_moved and self.board[row][5] == EMPTY and self.board[row][6] == EMPTY:
+
+                    # kingside (e1 -> g1)
+                    if (
+                            not self.rw_rook_moved and
+                            self.board[row][5] == EMPTY and
+                            self.board[row][6] == EMPTY and
+                            not self.is_square_attacked(row, 4, enemy_is_white) and
+                            not self.is_square_attacked(row, 5, enemy_is_white) and
+                            not self.is_square_attacked(row, 6, enemy_is_white)
+                    ):
                         possible_moves.append((row, 6))
 
-                    # queenside
-                    if not self.lw_rook_moved and self.board[row][1] == EMPTY and self.board[row][2] == EMPTY and \
-                            self.board[row][3] == EMPTY:
+                    # queenside (e1 -> c1)
+                    if (
+                            not self.lw_rook_moved and
+                            self.board[row][1] == EMPTY and
+                            self.board[row][2] == EMPTY and
+                            self.board[row][3] == EMPTY and
+                            not self.is_square_attacked(row, 4, enemy_is_white) and
+                            not self.is_square_attacked(row, 3, enemy_is_white) and
+                            not self.is_square_attacked(row, 2, enemy_is_white)
+                    ):
                         possible_moves.append((row, 2))
+
 
                 elif not is_white and not self.b_king_moved:
-                    if not self.rb_rook_moved and self.board[row][5] == EMPTY and self.board[row][6] == EMPTY:
+
+                    # kingside (e8 -> g8)
+                    if (
+                            not self.rb_rook_moved and
+                            self.board[row][5] == EMPTY and
+                            self.board[row][6] == EMPTY and
+                            not self.is_square_attacked(row, 4, enemy_is_white) and
+                            not self.is_square_attacked(row, 5, enemy_is_white) and
+                            not self.is_square_attacked(row, 6, enemy_is_white)
+                    ):
                         possible_moves.append((row, 6))
 
-                    if not self.lb_rook_moved and self.board[row][1] == EMPTY and self.board[row][2] == EMPTY and \
-                            self.board[row][3] == EMPTY:
+                    # queenside (e8 -> c8)
+                    if (
+                            not self.lb_rook_moved and
+                            self.board[row][1] == EMPTY and
+                            self.board[row][2] == EMPTY and
+                            self.board[row][3] == EMPTY and
+                            not self.is_square_attacked(row, 4, enemy_is_white) and
+                            not self.is_square_attacked(row, 3, enemy_is_white) and
+                            not self.is_square_attacked(row, 2, enemy_is_white)
+                    ):
                         possible_moves.append((row, 2))
+
+                legal_moves = []
+                for r, c in possible_moves:
+                    if not self.is_square_attacked(r, c, enemy_is_white):
+                        legal_moves.append((r, c))
+
+                possible_moves[:] = legal_moves
 
             case _:
                 print('Unknown piece')
