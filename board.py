@@ -213,7 +213,7 @@ class Board:
         self._handle_castling(piece, sr, sc, er, ec)
         self._handle_en_passant(piece, sr, sc, er, ec)
         self._handle_promotion(piece, er, ec)
-
+        self.turn *= -1
         return True
 
     def find_king(self, color_sign):
