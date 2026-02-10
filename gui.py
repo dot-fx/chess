@@ -1,8 +1,10 @@
-import pygame
 import os
+import sys
 
-from board import Board
+import pygame
+
 from ai import ChessAI
+from board import Board
 
 USE_UNICODE_PIECES = False
 
@@ -32,14 +34,19 @@ THEME = {
 
 }
 
+def resource_path(relative):
+    if hasattr(sys, "_MEIPASS"):
+        return os.path.join(sys._MEIPASS, relative)
+    return os.path.join(relative)
+
 class ChessGUI:
-    #TODO: Promotion ui
+    # TODO: Promotion ui
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         pygame.display.set_caption('Chess - Selección de Modo')
 
-        icon_path = os.path.join('assets', 'wQ.webp')
+        icon_path = resource_path(os.path.join('assets', 'wQ.webp'))
         if os.path.exists(icon_path):
             icon_surface = pygame.image.load(icon_path)
             pygame.display.set_icon(icon_surface)
@@ -86,7 +93,7 @@ class ChessGUI:
             -1: 'bP', -2: 'bR', -3: 'bN', -4: 'bB', -5: 'bQ', -6: 'bK'
         }
         for code, name in pieces.items():
-            path = os.path.join('assets', f'{name}.webp')
+            path = resource_path(os.path.join('assets', f'{name}.webp'))
             if os.path.exists(path):
                 image = pygame.image.load(path)
                 self.images[code] = pygame.transform.smoothscale(image, (SQ_SIZE, SQ_SIZE))
@@ -473,6 +480,7 @@ class ChessGUI:
         sub = self.font_ui.render('Cierra la ventana para salir', True, (200, 200, 200))
         r_sub = sub.get_rect(center=(center[0], center[1] + 50))
         self.screen.blit(sub, r_sub)
+
 
 if __name__ == '__main__':
     game = ChessGUI()
