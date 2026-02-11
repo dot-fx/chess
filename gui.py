@@ -229,6 +229,93 @@ class ChessGUI:
             pygame.display.flip()
         pygame.quit()
 
+    def _show_promotion_menu(self, move_dest):
+        p_row, p_col = move_dest
+        color = 1 if self.selected_piece > 0 else -1
+
+        # Standard Chess.com order: Queen, Knight, Rook, Bishop
+        # We use absolute IDs (5, 3, 2, 4) to prevent color crashes
+        options = [5, 3, 2, 4]
+
+        # Direction:
+        # If White (row 0), stack Down (+1).
+        # If Black (row 7), stack Up (-1).
+        direction = 1 if p_row == 0 else -1
+
+        promoting = True
+        while promoting:
+            self.clock.tick(FPS)
+
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.event.post(pygame.event.Event(pygame.QUIT))
+                    return
+
+                if event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1:
+                        mx, my = pygame.mouse.get_pos()
+
+                        for i, piece_code in enumerate(options):
+                            opt_row = p_row + (i * direction)
+                            rect = pygame.Rect(p_col * SQ_SIZE, opt_row * SQ_SIZE, SQ_SIZE, SQ_SIZE)
+
+                            if rect.collidepoint(mx, my):
+                                self._complete_promotion(move_dest, piece_code)
+                                promoting = False
+                                break
+
+            self._draw_state()
+
+            overlay = pygame.Surface((WIDTH, HEIGHT))
+            overlay.set_alpha(120)
+            overlay.fill((0, 0, 0))
+            self.screen.blit(overlay, (0, 0))
+
+            for i, piece_code in enumerate(options):
+                opt_row = p_row + (i * direction)
+                x = p_col * SQ_SIZE
+                y = opt_row * SQ_SIZE
+
+                center = (x + SQ_SIZE // 2, y + SQ_SIZE // 2)
+
+                pygame.draw.circle(self.screen, (0, 0, 0, 100), (center[0] + 2, center[1] + 4), SQ_SIZE // 2 - 2)
+
+                mx, my = pygame.mouse.get_pos()
+                rect = pygame.Rect(x, y, SQ_SIZE, SQ_SIZE)
+                bg_color = (255, 255, 255) if rect.collidepoint(mx, my) else (230, 230, 230)
+
+                pygame.draw.circle(self.screen, bg_color, center, SQ_SIZE // 2 - 4)
+
+                self._draw_single_piece(piece_code * color, x, y)
+
+            pygame.display.flip()
+
+    def _complete_promotion(self, move_dest, promoted_piece_code):
+        move_str = self._get_move_notation(self.selected_piece, self.selected_pos, move_dest)
+
+        success = self.board.move_piece(
+            self.valid_moves,
+            self.selected_piece,
+            self.selected_pos,
+            move_dest,
+            promotion=promoted_piece_code
+        )
+
+        if success:
+            self.last_move = (self.selected_pos, move_dest)
+
+            notation_map = {5: 'Q', 2: 'R', 4: 'B', 3: 'N'}
+            suffix = "=" + notation_map.get(promoted_piece_code, 'Q')
+            self.move_log.append(move_str + suffix)
+
+            self._check_game_over()
+
+        # Reset selection
+        self.dragging = False
+        self.selected_piece = None
+        self.selected_pos = None
+        self.valid_moves = []
+
     def _handle_mouse_down(self, pos):
         if pos[0] > BOARD_WIDTH: return
         col, row = pos[0] // SQ_SIZE, pos[1] // SQ_SIZE
@@ -250,6 +337,11 @@ class ChessGUI:
 
             if move_dest in self.valid_moves:
                 move_str = self._get_move_notation(self.selected_piece, self.selected_pos, move_dest)
+                piece_type = abs(self.selected_piece)
+                if piece_type == 1 and (move_dest[0] == 0 or move_dest[0] == 7):
+                    self._show_promotion_menu(move_dest)
+                    return
+
                 success = self.board.move_piece(self.valid_moves, self.selected_piece, self.selected_pos, move_dest)
 
                 if success:

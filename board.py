@@ -189,9 +189,10 @@ class Board:
         if abs(piece) == PAWN and abs(er - sr) == 2:
             self.en_passant_target = ((sr + er) // 2, sc)
 
-    def _handle_promotion(self, piece, er, ec):
+    def _handle_promotion(self, piece, er, ec, promotion):
         if abs(piece) == PAWN and (er == 0 or er == 7):
-            self.board[er][ec] = (1 if piece > 0 else -1) * QUEEN
+            promo_type = abs(promotion) if promotion is not None else QUEEN
+            self.board[er][ec] = (1 if piece > 0 else -1) * promo_type
 
     def _update_castling_flags(self, piece, sr, sc, captured, er, ec):
         # Flags logic
@@ -223,7 +224,7 @@ class Board:
             elif (er, ec) == (0, 7):
                 self.rb_rook_moved = True
 
-    def move_piece(self, possible_moves, piece: int, start_pos, end_pos: list) -> bool:
+    def move_piece(self, possible_moves, piece: int, start_pos, end_pos: list, promotion = None) -> bool:
         if end_pos not in possible_moves:
             return False
 
@@ -237,7 +238,7 @@ class Board:
         self._apply_move(piece, sr, sc, er, ec)
         self._handle_castling(piece, sr, sc, er, ec)
         self._handle_en_passant(piece, sr, sc, er, ec)
-        self._handle_promotion(piece, er, ec)
+        self._handle_promotion(piece, er, ec, promotion)
         self.turn *= -1
 
         if piece == PAWN or captured != EMPTY:
