@@ -278,6 +278,14 @@ class ChessGUI:
         return False
 
     def _check_game_over(self):
+        # First check insufficient material
+        self.board.draw_conditions()
+
+        # If already marked as draw
+        if not self.board.state:
+            return
+
+        # Checkmate or stalemate
         if not self._has_any_moves(self.board.turn):
             self.board.state = False
 

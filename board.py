@@ -47,6 +47,26 @@ class Board:
                     pieces.append((piece, (r, c)))
         return pieces
 
+    def draw_conditions(self):
+        black_pieces = [p for p, pos in self.get_pieces(-1)]
+        white_pieces = [p for p, pos in self.get_pieces(1)]
+
+        # King vs King
+        if black_pieces == [-KING] and white_pieces == [KING]:
+            self.state = False
+            return
+
+        # King + Knight or King + Bishop vs King (either side)
+        if (set(black_pieces) in [{-KING, -BISHOP}, {-KING, -KNIGHT}] and white_pieces == [KING]) \
+                or (set(white_pieces) in [{KING, BISHOP}, {KING, KNIGHT}] and black_pieces == [-KING]):
+            self.state = False
+            return
+
+        # King + Bishop vs King + Bishop
+        if set(black_pieces) == {-KING, -BISHOP} and set(white_pieces) == {KING, BISHOP}:
+            self.state = False
+            return
+
     def _record_move(self, start_pos, end_pos, piece, captured):
         move_record = {
             'start': start_pos,
