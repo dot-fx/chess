@@ -8,7 +8,6 @@ QUEEN = 5
 KING = 6
 EMPTY = 0
 
-# TODO: Insufficient material
 # TODO: Other rules where game en in draw or lose
 class Board:
 
@@ -24,6 +23,8 @@ class Board:
         self.w_king_moved = False
         self.lw_rook_moved = False
         self.rw_rook_moved = False
+
+        self.halfmove_clock = 0
 
         self.history = []
 
@@ -64,6 +65,10 @@ class Board:
 
         # King + Bishop vs King + Bishop
         if set(black_pieces) == {-KING, -BISHOP} and set(white_pieces) == {KING, BISHOP}:
+            self.state = False
+            return
+
+        if self.halfmove_clock >= 100: # Fifty-fifty move rule
             self.state = False
             return
 
@@ -234,6 +239,11 @@ class Board:
         self._handle_en_passant(piece, sr, sc, er, ec)
         self._handle_promotion(piece, er, ec)
         self.turn *= -1
+
+        if piece == PAWN or captured != EMPTY:
+            self.halfmove_clock = 0
+        else:
+            self.halfmove_clock += 1
         return True
 
     def find_king(self, color_sign):
